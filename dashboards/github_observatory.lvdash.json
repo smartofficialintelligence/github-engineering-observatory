@@ -1,0 +1,2588 @@
+{
+  "datasets": [
+    {
+      "name": "comparability_modes",
+      "displayName": "comparability_modes",
+      "queryLines": [
+        "SELECT * FROM (VALUES ('Standardized (comparable across eras)'), ('Raw (as collected)')) AS t(mode)"
+      ]
+    },
+    {
+      "name": "coverage_monthly",
+      "displayName": "coverage_monthly",
+      "queryLines": [
+        "\n            SELECT date_trunc('MONTH', event_hour) AS month, source,\n                   COUNT(*) AS hours_observed\n            FROM github_observatory.gold.ecosystem_hourly\n            WHERE (IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Raw (as collected)' OR NOT in_outage)\n            GROUP BY 1, 2"
+      ],
+      "parameters": [
+        {
+          "displayName": "standardize",
+          "keyword": "standardize",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Standardized (comparable across eras)"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "regime_monthly",
+      "displayName": "regime_monthly",
+      "queryLines": [
+        "\n            SELECT date_trunc('MONTH', event_hour) AS month,\n                   ROUND(SUM(CASE WHEN IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Standardized (comparable across eras)' THEN (CASE WHEN CAST(event_hour AS DATE) >= DATE'2025-06-01' THEN push_events / 0.696 ELSE push_events END) ELSE push_events END)\n                         / SUM(CASE WHEN IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Standardized (comparable across eras)' THEN (CASE WHEN CAST(event_hour AS DATE) >= DATE'2025-06-01' THEN total_events / 0.714 ELSE total_events END) ELSE total_events END), 4) AS push_share,\n                   CASE WHEN date_trunc('MONTH', event_hour) < DATE'2025-06-01' THEN 'to May 2025 \u2014 measured' WHEN date_trunc('MONTH', event_hour) >= DATE'2025-06-01' AND CAST(event_hour AS DATE) <= DATE'2025-10-08' AND IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Standardized (comparable across eras)' THEN 'Jun-Oct 2025 \u2014 scaled to the historical basis' WHEN date_trunc('MONTH', event_hour) >= DATE'2025-06-01' AND CAST(event_hour AS DATE) <= DATE'2025-10-08' THEN 'Jun-Oct 2025 \u2014 as collected (~30% fewer published)' WHEN IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Standardized (comparable across eras)' THEN 'Oct 2025 on \u2014 scaled, but basis drifts (+53% pushes)' ELSE 'Oct 2025 on \u2014 as collected' END AS regime\n            FROM github_observatory.gold.ecosystem_hourly\n            WHERE (IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Raw (as collected)' OR NOT in_outage)\n            GROUP BY 1, 3"
+      ],
+      "parameters": [
+        {
+          "displayName": "standardize",
+          "keyword": "standardize",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Standardized (comparable across eras)"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "production_decade",
+      "displayName": "production_decade",
+      "queryLines": [
+        "\n            SELECT date_trunc('MONTH', event_hour) AS month,\n                   CAST(SUM(CASE WHEN IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Standardized (comparable across eras)' THEN (CASE WHEN CAST(event_hour AS DATE) >= DATE'2025-06-01' THEN push_events / 0.696 ELSE push_events END) ELSE push_events END) / COUNT(*) AS BIGINT)\n                       AS pushes_per_hour,\n                   CASE WHEN date_trunc('MONTH', event_hour) < DATE'2025-06-01' THEN 'to May 2025 \u2014 measured' WHEN date_trunc('MONTH', event_hour) >= DATE'2025-06-01' AND CAST(event_hour AS DATE) <= DATE'2025-10-08' AND IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Standardized (comparable across eras)' THEN 'Jun-Oct 2025 \u2014 scaled to the historical basis' WHEN date_trunc('MONTH', event_hour) >= DATE'2025-06-01' AND CAST(event_hour AS DATE) <= DATE'2025-10-08' THEN 'Jun-Oct 2025 \u2014 as collected (~30% fewer published)' WHEN IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Standardized (comparable across eras)' THEN 'Oct 2025 on \u2014 scaled, but basis drifts (+53% pushes)' ELSE 'Oct 2025 on \u2014 as collected' END AS regime\n            FROM github_observatory.gold.ecosystem_hourly\n            WHERE (IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Raw (as collected)' OR NOT in_outage)\n            GROUP BY 1, 3"
+      ],
+      "parameters": [
+        {
+          "displayName": "standardize",
+          "keyword": "standardize",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Standardized (comparable across eras)"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "production_yoy",
+      "displayName": "production_yoy",
+      "queryLines": [
+        "\n            WITH m AS (\n                SELECT date_trunc('MONTH', event_hour) AS month,\n                       SUM(CASE WHEN IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Standardized (comparable across eras)' THEN (CASE WHEN CAST(event_hour AS DATE) >= DATE'2025-06-01' THEN push_events / 0.696 ELSE push_events END) ELSE push_events END) / COUNT(*) AS pushes_per_hour,\n                       COUNT(*) AS hours_observed\n                FROM github_observatory.gold.ecosystem_hourly\n                WHERE (IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Raw (as collected)' OR NOT in_outage)\n                GROUP BY 1\n            )\n            SELECT c.month,\n                   ROUND((c.pushes_per_hour - p.pushes_per_hour)\n                         / p.pushes_per_hour, 4) AS yoy_growth,\n                   CASE WHEN c.month < DATE'2025-06-01'\n                        THEN 'full feed (thru May 2025)'\n                        ELSE 'filtered feed (Jun 2025 on, OQ-1)' END AS regime\n            FROM m c\n            JOIN m p ON p.month = c.month - INTERVAL 12 MONTHS\n            WHERE NOT (c.month >= DATE'2025-06-01' AND p.month < DATE'2025-06-01')\n              -- partial months bias the comparison (day-of-week mix):\n              -- require near-full coverage on both sides\n              AND c.hours_observed >= 600 AND p.hours_observed >= 600"
+      ],
+      "parameters": [
+        {
+          "displayName": "standardize",
+          "keyword": "standardize",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Standardized (comparable across eras)"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "production_hourly_stream",
+      "displayName": "production_hourly_stream",
+      "queryLines": [
+        "\n            SELECT event_hour, production_events,\n                   CASE WHEN IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Standardized (comparable across eras)' THEN (CASE WHEN CAST(event_hour AS DATE) BETWEEN DATE'2025-10-09' AND DATE'2025-12-01' THEN CAST(NULL AS BIGINT) ELSE pr_merged END) ELSE pr_merged END AS pr_merged,\n                   releases_published\n            FROM github_observatory.gold.ecosystem_hourly\n            WHERE source = 'stream' AND (IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Raw (as collected)' OR NOT in_outage)"
+      ],
+      "parameters": [
+        {
+          "displayName": "standardize",
+          "keyword": "standardize",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Standardized (comparable across eras)"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "flow_decade",
+      "displayName": "flow_decade",
+      "queryLines": [
+        "\n            WITH daily AS (\n                SELECT CAST(event_hour AS DATE) AS day,\n                       COUNT(*) AS hrs,\n                       AVG(push_events) AS mean,\n                       STDDEV_POP(push_events) AS std,\n                       SUM(push_events) AS tot\n                FROM github_observatory.gold.ecosystem_hourly\n                WHERE (IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Raw (as collected)' OR NOT in_outage)\n                GROUP BY 1\n            ),\n            entropy AS (\n                SELECT CAST(e.event_hour AS DATE) AS day,\n                       -SUM(CASE WHEN e.push_events > 0 AND d.tot > 0\n                                 THEN (e.push_events / d.tot)\n                                      * ln(e.push_events / d.tot)\n                                 ELSE 0.0 END) AS ent\n                FROM github_observatory.gold.ecosystem_hourly e\n                JOIN daily d ON CAST(e.event_hour AS DATE) = d.day\n                GROUP BY 1\n            )\n            SELECT date_trunc('MONTH', d.day) AS month,\n                   ROUND(AVG(try_divide(d.std, d.mean)), 4) AS cv,\n                   ROUND(AVG(try_divide(d.std - d.mean, d.std + d.mean)), 4)\n                       AS burstiness,\n                   ROUND(AVG(e.ent), 4) AS entropy,\n                   CASE WHEN date_trunc('MONTH', d.day) < DATE'2025-06-01'\n                        THEN 'full feed (thru May 2025)'\n                        ELSE 'filtered feed (Jun 2025 on, OQ-1)' END AS regime\n            FROM daily d JOIN entropy e USING (day)\n            WHERE d.hrs = 24\n            GROUP BY 1, 5"
+      ],
+      "parameters": [
+        {
+          "displayName": "standardize",
+          "keyword": "standardize",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Standardized (comparable across eras)"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "rework_hourly",
+      "displayName": "rework_hourly",
+      "queryLines": [
+        "\n            SELECT event_hour, pr_reopened, issues_reopened,\n                   CASE WHEN IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Standardized (comparable across eras)' THEN (CASE WHEN CAST(event_hour AS DATE) BETWEEN DATE'2025-10-09' AND DATE'2025-12-01' THEN CAST(NULL AS BIGINT) ELSE pr_closed_no_merge END) ELSE pr_closed_no_merge END AS pr_closed_no_merge,\n                   CASE WHEN IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Standardized (comparable across eras)' THEN (CASE WHEN CAST(event_hour AS DATE) BETWEEN DATE'2025-10-09' AND DATE'2025-12-01' THEN CAST(NULL AS BIGINT) ELSE pr_merged END) ELSE pr_merged END AS pr_merged\n            FROM github_observatory.gold.ecosystem_hourly\n            WHERE source = 'stream' AND (IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Raw (as collected)' OR NOT in_outage)"
+      ],
+      "parameters": [
+        {
+          "displayName": "standardize",
+          "keyword": "standardize",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Standardized (comparable across eras)"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "review_hourly",
+      "displayName": "review_hourly",
+      "queryLines": [
+        "\n            SELECT date_trunc('HOUR', created_at) AS event_hour, review_state,\n                   COUNT(*) AS reviews\n            FROM github_observatory.silver.review_events\n            WHERE (IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Raw (as collected)' OR NOT ((CAST(created_at AS DATE) BETWEEN DATE'2019-09-12' AND DATE'2019-09-12') OR (CAST(created_at AS DATE) BETWEEN DATE'2020-08-21' AND DATE'2020-08-23') OR (CAST(created_at AS DATE) BETWEEN DATE'2021-03-09' AND DATE'2021-03-10') OR (CAST(created_at AS DATE) BETWEEN DATE'2021-05-08' AND DATE'2021-05-11') OR (CAST(created_at AS DATE) BETWEEN DATE'2021-08-26' AND DATE'2021-08-27') OR (CAST(created_at AS DATE) BETWEEN DATE'2021-10-06' AND DATE'2021-10-29') OR (CAST(created_at AS DATE) BETWEEN DATE'2025-10-09' AND DATE'2025-10-14')))\n            GROUP BY 1, 2"
+      ],
+      "parameters": [
+        {
+          "displayName": "standardize",
+          "keyword": "standardize",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Standardized (comparable across eras)"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "bot_share_decade",
+      "displayName": "bot_share_decade",
+      "queryLines": [
+        "\n            SELECT date_trunc('MONTH', event_hour) AS month,\n                   ROUND(SUM(CASE WHEN IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Standardized (comparable across eras)' THEN (CASE WHEN CAST(event_hour AS DATE) >= DATE'2025-06-01' THEN bot_events / 0.698 ELSE bot_events END) ELSE bot_events END)\n                         / SUM(CASE WHEN IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Standardized (comparable across eras)' THEN (CASE WHEN CAST(event_hour AS DATE) >= DATE'2025-06-01' THEN total_events / 0.714 ELSE total_events END) ELSE total_events END), 4) AS bot_share,\n                   CASE WHEN date_trunc('MONTH', event_hour) < DATE'2025-06-01' THEN 'to May 2025 \u2014 measured' WHEN date_trunc('MONTH', event_hour) >= DATE'2025-06-01' AND CAST(event_hour AS DATE) <= DATE'2025-10-08' AND IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Standardized (comparable across eras)' THEN 'Jun-Oct 2025 \u2014 scaled to the historical basis' WHEN date_trunc('MONTH', event_hour) >= DATE'2025-06-01' AND CAST(event_hour AS DATE) <= DATE'2025-10-08' THEN 'Jun-Oct 2025 \u2014 as collected (~30% fewer published)' WHEN IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Standardized (comparable across eras)' THEN 'Oct 2025 on \u2014 scaled, but basis drifts (+53% pushes)' ELSE 'Oct 2025 on \u2014 as collected' END AS regime\n            FROM github_observatory.gold.ecosystem_hourly\n            WHERE (IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Raw (as collected)' OR NOT in_outage)\n            GROUP BY 1, 3"
+      ],
+      "parameters": [
+        {
+          "displayName": "standardize",
+          "keyword": "standardize",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Standardized (comparable across eras)"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "actors_decade",
+      "displayName": "actors_decade",
+      "queryLines": [
+        "\n            SELECT date_trunc('MONTH', event_hour) AS month,\n                   CAST(AVG(CASE WHEN IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Standardized (comparable across eras)' THEN (CASE WHEN CAST(event_hour AS DATE) >= DATE'2025-06-01' THEN distinct_actors / 0.806 ELSE distinct_actors END) ELSE distinct_actors END) AS BIGINT)\n                       AS avg_hourly_actors,\n                   CAST(AVG(CASE WHEN IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Standardized (comparable across eras)' THEN (CASE WHEN CAST(event_hour AS DATE) >= DATE'2025-06-01' THEN distinct_actors_human / 0.805 ELSE distinct_actors_human END) ELSE distinct_actors_human END) AS BIGINT)\n                       AS avg_hourly_actors_human,\n                   CASE WHEN date_trunc('MONTH', event_hour) < DATE'2025-06-01' THEN 'to May 2025 \u2014 measured' WHEN date_trunc('MONTH', event_hour) >= DATE'2025-06-01' AND CAST(event_hour AS DATE) <= DATE'2025-10-08' AND IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Standardized (comparable across eras)' THEN 'Jun-Oct 2025 \u2014 scaled to the historical basis' WHEN date_trunc('MONTH', event_hour) >= DATE'2025-06-01' AND CAST(event_hour AS DATE) <= DATE'2025-10-08' THEN 'Jun-Oct 2025 \u2014 as collected (~30% fewer published)' WHEN IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Standardized (comparable across eras)' THEN 'Oct 2025 on \u2014 scaled, but basis drifts (+53% pushes)' ELSE 'Oct 2025 on \u2014 as collected' END AS regime\n            FROM github_observatory.gold.ecosystem_hourly\n            WHERE (IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Raw (as collected)' OR NOT in_outage)\n            GROUP BY 1, 4"
+      ],
+      "parameters": [
+        {
+          "displayName": "standardize",
+          "keyword": "standardize",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Standardized (comparable across eras)"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "contribution",
+      "displayName": "contribution",
+      "queryLines": [
+        "\n            SELECT event_date, new_actors,\n                   ROUND(top100_actor_share, 4) AS top100_actor_share,\n                   events_per_actor_p50, events_per_actor_p90, events_per_actor_p99\n            FROM github_observatory.gold.contribution_daily\n            WHERE (IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Raw (as collected)' OR NOT ((CAST(event_date AS DATE) BETWEEN DATE'2019-09-12' AND DATE'2019-09-12') OR (CAST(event_date AS DATE) BETWEEN DATE'2020-08-21' AND DATE'2020-08-23') OR (CAST(event_date AS DATE) BETWEEN DATE'2021-03-09' AND DATE'2021-03-10') OR (CAST(event_date AS DATE) BETWEEN DATE'2021-05-08' AND DATE'2021-05-11') OR (CAST(event_date AS DATE) BETWEEN DATE'2021-08-26' AND DATE'2021-08-27') OR (CAST(event_date AS DATE) BETWEEN DATE'2021-10-06' AND DATE'2021-10-29') OR (CAST(event_date AS DATE) BETWEEN DATE'2025-10-09' AND DATE'2025-10-14')))"
+      ],
+      "parameters": [
+        {
+          "displayName": "standardize",
+          "keyword": "standardize",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Standardized (comparable across eras)"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "engagement_hourly",
+      "displayName": "engagement_hourly",
+      "queryLines": [
+        "\n            SELECT date_trunc('HOUR', created_at) AS event_hour,\n                   COUNT_IF(event_type = 'WatchEvent') AS stars,\n                   COUNT_IF(event_type = 'ForkEvent') AS forks\n            FROM github_observatory.silver.events\n            WHERE quality_flag IS NULL AND created_at IS NOT NULL\n              AND event_type IN ('WatchEvent', 'ForkEvent')\n              AND (IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Raw (as collected)' OR NOT ((CAST(created_at AS DATE) BETWEEN DATE'2019-09-12' AND DATE'2019-09-12') OR (CAST(created_at AS DATE) BETWEEN DATE'2020-08-21' AND DATE'2020-08-23') OR (CAST(created_at AS DATE) BETWEEN DATE'2021-03-09' AND DATE'2021-03-10') OR (CAST(created_at AS DATE) BETWEEN DATE'2021-05-08' AND DATE'2021-05-11') OR (CAST(created_at AS DATE) BETWEEN DATE'2021-08-26' AND DATE'2021-08-27') OR (CAST(created_at AS DATE) BETWEEN DATE'2021-10-06' AND DATE'2021-10-29') OR (CAST(created_at AS DATE) BETWEEN DATE'2025-10-09' AND DATE'2025-10-14')))\n            GROUP BY 1"
+      ],
+      "parameters": [
+        {
+          "displayName": "standardize",
+          "keyword": "standardize",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Standardized (comparable across eras)"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "retention",
+      "displayName": "retention",
+      "queryLines": [
+        "\n            SELECT event_date, active_actors, active_actors_human,\n                   ROUND(retention_1d, 4) AS retention_1d,\n                   ROUND(retention_7d, 4) AS retention_7d\n            FROM github_observatory.gold.actor_retention_daily\n            WHERE (IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Raw (as collected)' OR NOT ((CAST(event_date AS DATE) BETWEEN DATE'2019-09-12' AND DATE'2019-09-12') OR (CAST(event_date AS DATE) BETWEEN DATE'2020-08-21' AND DATE'2020-08-23') OR (CAST(event_date AS DATE) BETWEEN DATE'2021-03-09' AND DATE'2021-03-10') OR (CAST(event_date AS DATE) BETWEEN DATE'2021-05-08' AND DATE'2021-05-11') OR (CAST(event_date AS DATE) BETWEEN DATE'2021-08-26' AND DATE'2021-08-27') OR (CAST(event_date AS DATE) BETWEEN DATE'2021-10-06' AND DATE'2021-10-29') OR (CAST(event_date AS DATE) BETWEEN DATE'2025-10-09' AND DATE'2025-10-14')))"
+      ],
+      "parameters": [
+        {
+          "displayName": "standardize",
+          "keyword": "standardize",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Standardized (comparable across eras)"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "network",
+      "displayName": "network",
+      "queryLines": [
+        "\n            SELECT event_date,\n                   ROUND(multi_repo_actor_share, 4) AS multi_repo_actor_share,\n                   ROUND(single_actor_repo_share, 4) AS single_actor_repo_share\n            FROM github_observatory.gold.network_daily\n            WHERE (IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Raw (as collected)' OR NOT ((CAST(event_date AS DATE) BETWEEN DATE'2019-09-12' AND DATE'2019-09-12') OR (CAST(event_date AS DATE) BETWEEN DATE'2020-08-21' AND DATE'2020-08-23') OR (CAST(event_date AS DATE) BETWEEN DATE'2021-03-09' AND DATE'2021-03-10') OR (CAST(event_date AS DATE) BETWEEN DATE'2021-05-08' AND DATE'2021-05-11') OR (CAST(event_date AS DATE) BETWEEN DATE'2021-08-26' AND DATE'2021-08-27') OR (CAST(event_date AS DATE) BETWEEN DATE'2021-10-06' AND DATE'2021-10-29') OR (CAST(event_date AS DATE) BETWEEN DATE'2025-10-09' AND DATE'2025-10-14')))"
+      ],
+      "parameters": [
+        {
+          "displayName": "standardize",
+          "keyword": "standardize",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Standardized (comparable across eras)"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "forecast_eval",
+      "displayName": "forecast_eval",
+      "queryLines": [
+        "\n            SELECT target, method, n_predictions, ROUND(mae, 1) AS mae,\n                   ROUND(smape, 4) AS smape, ROUND(mase, 3) AS mase\n            FROM github_observatory.gold.forecast_eval ORDER BY target, mase"
+      ]
+    },
+    {
+      "name": "forecast_fit",
+      "displayName": "forecast_fit",
+      "queryLines": [
+        "\n            WITH fit AS (\n              SELECT event_hour, actual, prediction\n              FROM github_observatory.gold.forecast_predictions\n              WHERE target = 'total_events' AND method = 'seasonal_24h'\n                AND event_hour >= (\n                  SELECT MAX(event_hour) - INTERVAL 30 DAYS\n                  FROM github_observatory.gold.forecast_predictions\n                  WHERE target = 'total_events' AND method = 'seasonal_24h')\n                AND (IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Raw (as collected)' OR NOT ((CAST(event_hour AS DATE) BETWEEN DATE'2019-09-12' AND DATE'2019-09-12') OR (CAST(event_hour AS DATE) BETWEEN DATE'2020-08-21' AND DATE'2020-08-23') OR (CAST(event_hour AS DATE) BETWEEN DATE'2021-03-09' AND DATE'2021-03-10') OR (CAST(event_hour AS DATE) BETWEEN DATE'2021-05-08' AND DATE'2021-05-11') OR (CAST(event_hour AS DATE) BETWEEN DATE'2021-08-26' AND DATE'2021-08-27') OR (CAST(event_hour AS DATE) BETWEEN DATE'2021-10-06' AND DATE'2021-10-29') OR (CAST(event_hour AS DATE) BETWEEN DATE'2025-10-09' AND DATE'2025-10-14')))\n            )\n            SELECT event_hour, 'actual' AS series, actual AS events FROM fit\n            UNION ALL\n            SELECT event_hour, 'seasonal_24h prediction', prediction FROM fit"
+      ],
+      "parameters": [
+        {
+          "displayName": "standardize",
+          "keyword": "standardize",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Standardized (comparable across eras)"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "provenance",
+      "displayName": "Read Me First \u2014 Data & Regimes",
+      "layout": [
+        {
+          "widget": {
+            "name": "regime_note",
+            "textbox_spec": "## How to read this observatory\n\nEverything here derives from GitHub's **public events feed** (via GH Archive\nand its BigQuery mirror). For a decade that feed was a **census** of public\nactivity. Since mid-2025 it is not.\n\n**The regime change (OQ-1).** Starting **June 2025** (volume \u221226% in one\nmonth) with a second step in **October 2025**, most non-push event classes\nwere progressively dropped or sampled upstream \u2014 by 2026 stars run at ~44/hr\nand PR events ~189/hr *for all of public GitHub*, which is implausibly low,\nwhile pushes were cut less deeply (\u221228% in June 2025; push share rose\n64% \u2192 94%). The BigQuery mirror is faithful \u2014 an archive hour file and\nits BigQuery rows match to the event (verified 2025-07-15T15) \u2014 so the\nsteps are in the feed itself, not the collection.\nArchive coverage was complete throughout, ruling out collection gaps: the\n*feed itself* was filtered. Who filters (GitHub's /events API vs archive\ncollection) and by what rule is unresolved \u2014 tracked as **OQ-1**.\n\n**Reading rules**\n\n* **Full feed (thru May 2025)** \u2014 levels and trends are ecosystem facts.\n* **Filtered feed (Jun 2025 on)** \u2014 only **push-based** metrics are\n  trustworthy in absolute terms; star/fork/PR/issue numbers are a sample of\n  unknown coverage. Fine for movement *within* the regime; never compare\n  levels across the color boundary.\n* The bot-share \"drop\" at the boundary (~27% \u2192 ~9%) is the filter changing\n  the *measured mix*, not bots leaving \u2014 bots disproportionately emit the\n  filtered event types.\n\n**Provenance.** Rows are tagged by `source`: `bigquery` = decade import from\nthe public dataset (census columns; deduped on event id); `stream` = our own\nhourly ingestion (2026-07 onward, full event detail). Stream rows always win\non overlap. Jan\u2013Jun 2026 is a known gap.\n"
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "push_share",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "regime_monthly",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "push_share",
+                      "expression": "`push_share`"
+                    },
+                    {
+                      "name": "regime",
+                      "expression": "`regime`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "title": "Push share \u2014 the feed-filtering signature (OQ-1)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "month"
+                },
+                "y": {
+                  "fieldName": "push_share",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "push_share"
+                },
+                "color": {
+                  "fieldName": "regime",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "regime"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "std_provenance",
+            "queries": [
+              {
+                "name": "options",
+                "query": {
+                  "datasetName": "comparability_modes",
+                  "fields": [
+                    {
+                      "name": "mode",
+                      "expression": "`mode`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "param_0",
+                "query": {
+                  "datasetName": "coverage_monthly",
+                  "parameters": [
+                    {
+                      "name": "standardize",
+                      "keyword": "standardize"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "param_1",
+                "query": {
+                  "datasetName": "regime_monthly",
+                  "parameters": [
+                    {
+                      "name": "standardize",
+                      "keyword": "standardize"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-single-select",
+              "frame": {
+                "title": "Comparability",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "mode",
+                    "displayName": "mode",
+                    "queryName": "options"
+                  },
+                  {
+                    "parameterName": "standardize",
+                    "queryName": "param_0"
+                  },
+                  {
+                    "parameterName": "standardize",
+                    "queryName": "param_1"
+                  }
+                ]
+              },
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "STRING",
+                    "values": [
+                      {
+                        "value": "Standardized (comparable across eras)"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "coverage",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "coverage_monthly",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "hours_observed",
+                      "expression": "`hours_observed`"
+                    },
+                    {
+                      "name": "source",
+                      "expression": "`source`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Hours observed per month, by source (gaps = archive outages)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "month"
+                },
+                "y": {
+                  "fieldName": "hours_observed",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "hours_observed"
+                },
+                "color": {
+                  "fieldName": "source",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "source"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 10,
+            "width": 3,
+            "height": 7
+          }
+        }
+      ]
+    },
+    {
+      "name": "production",
+      "displayName": "Production",
+      "layout": [
+        {
+          "widget": {
+            "name": "std_production",
+            "queries": [
+              {
+                "name": "options",
+                "query": {
+                  "datasetName": "comparability_modes",
+                  "fields": [
+                    {
+                      "name": "mode",
+                      "expression": "`mode`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "param_0",
+                "query": {
+                  "datasetName": "production_decade",
+                  "parameters": [
+                    {
+                      "name": "standardize",
+                      "keyword": "standardize"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "param_1",
+                "query": {
+                  "datasetName": "production_yoy",
+                  "parameters": [
+                    {
+                      "name": "standardize",
+                      "keyword": "standardize"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "param_2",
+                "query": {
+                  "datasetName": "production_hourly_stream",
+                  "parameters": [
+                    {
+                      "name": "standardize",
+                      "keyword": "standardize"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-single-select",
+              "frame": {
+                "title": "Comparability",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "mode",
+                    "displayName": "mode",
+                    "queryName": "options"
+                  },
+                  {
+                    "parameterName": "standardize",
+                    "queryName": "param_0"
+                  },
+                  {
+                    "parameterName": "standardize",
+                    "queryName": "param_1"
+                  },
+                  {
+                    "parameterName": "standardize",
+                    "queryName": "param_2"
+                  }
+                ]
+              },
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "STRING",
+                    "values": [
+                      {
+                        "value": "Standardized (comparable across eras)"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "std_production_note",
+            "textbox_spec": "**Comparability control.** Defaults to *Standardized*, which applies the\nconstraints of the most constrained era to the whole series: collection-outage\ndays are dropped (they are floors, not measurements), and metrics read NULL\nwhere the signal was structurally absent rather than 0 \u2014 a zero is\nindistinguishable from \"it stopped happening\"; and levels from 2025-06-01 on are\n**scaled** onto the historical basis, which closes the artificial step where the\nfeed began publishing ~30% fewer events. The adjustment is applied to the recent\nsegment rather than to history, so the ~113 measured months stay measured and\nonly the ~11 affected ones become estimates. Switch to *Raw* to see the record as collected,\nstep and all.\n\nRe-basing covers the 2025-06-01 step only, where the cut was measured and\nuniform. It is **not** applied after 2025-10-08: the feed flaps week to week\nthrough 2026 and offers no stable basis to index against, so lifecycle series\nthere are unavailable rather than adjusted. See `docs/normalization_basis.md`."
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "pushes_decade",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "production_decade",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "pushes_per_hour",
+                      "expression": "`pushes_per_hour`"
+                    },
+                    {
+                      "name": "regime",
+                      "expression": "`regime`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "title": "Pushes per hour, monthly avg \u2014 the production unit, 2020-present",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "month"
+                },
+                "y": {
+                  "fieldName": "pushes_per_hour",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "pushes_per_hour"
+                },
+                "color": {
+                  "fieldName": "regime",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "regime"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "prod_accel",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "production_yoy",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "yoy_growth",
+                      "expression": "`yoy_growth`"
+                    },
+                    {
+                      "name": "regime",
+                      "expression": "`regime`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Acceleration: YoY growth of pushes/hour (cross-regime excluded)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "month"
+                },
+                "y": {
+                  "fieldName": "yoy_growth",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "yoy_growth"
+                },
+                "color": {
+                  "fieldName": "regime",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "regime"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "prod_note",
+            "textbox_spec": "**Stream-only tiles below (hourly grain):** `production_events`, PR and release detail are payload-derived \u2014 historical values await the **pass-2 payload backfill**. Until then these tiles cover only the stream era (2026-07\u2192) and validate plumbing more than they measure the ecosystem."
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "prod_hourly",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "production_hourly_stream",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "event_hour",
+                      "expression": "`event_hour`"
+                    },
+                    {
+                      "name": "production_events",
+                      "expression": "`production_events`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "title": "Production events per hour (stream era)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "event_hour",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "event_hour"
+                },
+                "y": {
+                  "fieldName": "production_events",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "production_events"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "lifecycle_hourly",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "production_hourly_stream",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "event_hour",
+                      "expression": "`event_hour`"
+                    },
+                    {
+                      "name": "pr_merged",
+                      "expression": "`pr_merged`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "title": "PR merges per hour (stream era)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "event_hour",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "event_hour"
+                },
+                "y": {
+                  "fieldName": "pr_merged",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "pr_merged"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 11,
+            "width": 3,
+            "height": 6
+          }
+        }
+      ]
+    },
+    {
+      "name": "flow",
+      "displayName": "Flow",
+      "layout": [
+        {
+          "widget": {
+            "name": "std_flow",
+            "queries": [
+              {
+                "name": "options",
+                "query": {
+                  "datasetName": "comparability_modes",
+                  "fields": [
+                    {
+                      "name": "mode",
+                      "expression": "`mode`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "param_0",
+                "query": {
+                  "datasetName": "flow_decade",
+                  "parameters": [
+                    {
+                      "name": "standardize",
+                      "keyword": "standardize"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-single-select",
+              "frame": {
+                "title": "Comparability",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "mode",
+                    "displayName": "mode",
+                    "queryName": "options"
+                  },
+                  {
+                    "parameterName": "standardize",
+                    "queryName": "param_0"
+                  }
+                ]
+              },
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "STRING",
+                    "values": [
+                      {
+                        "value": "Standardized (comparable across eras)"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "flow_note",
+            "textbox_spec": "Flow is computed here from **census push counts**, so the full decade is available now (full-coverage days only, monthly averages of daily statistics). The gold `flow_daily` table (production-based) will extend historically after the pass-2 payload backfill. OQ-9: which candidate becomes the primary Flow metric is still open."
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "flow_burstiness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "flow_decade",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "burstiness",
+                      "expression": "`burstiness`"
+                    },
+                    {
+                      "name": "regime",
+                      "expression": "`regime`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "title": "Burstiness of hourly pushes \u2014 monthly avg of daily values",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "month"
+                },
+                "y": {
+                  "fieldName": "burstiness",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "burstiness"
+                },
+                "color": {
+                  "fieldName": "regime",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "regime"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "flow_entropy",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "flow_decade",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "entropy",
+                      "expression": "`entropy`"
+                    },
+                    {
+                      "name": "regime",
+                      "expression": "`regime`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "title": "Hourly entropy, nats (ln 24 = 3.18 is uniform)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "month"
+                },
+                "y": {
+                  "fieldName": "entropy",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "entropy"
+                },
+                "color": {
+                  "fieldName": "regime",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "regime"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 4,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "flow_cv",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "flow_decade",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "cv",
+                      "expression": "`cv`"
+                    },
+                    {
+                      "name": "regime",
+                      "expression": "`regime`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "title": "Coefficient of variation of hourly pushes",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "month"
+                },
+                "y": {
+                  "fieldName": "cv",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "cv"
+                },
+                "color": {
+                  "fieldName": "regime",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "regime"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 6,
+            "height": 6
+          }
+        }
+      ]
+    },
+    {
+      "name": "rework",
+      "displayName": "Rework",
+      "layout": [
+        {
+          "widget": {
+            "name": "std_rework",
+            "queries": [
+              {
+                "name": "options",
+                "query": {
+                  "datasetName": "comparability_modes",
+                  "fields": [
+                    {
+                      "name": "mode",
+                      "expression": "`mode`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "param_0",
+                "query": {
+                  "datasetName": "rework_hourly",
+                  "parameters": [
+                    {
+                      "name": "standardize",
+                      "keyword": "standardize"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "param_1",
+                "query": {
+                  "datasetName": "review_hourly",
+                  "parameters": [
+                    {
+                      "name": "standardize",
+                      "keyword": "standardize"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-single-select",
+              "frame": {
+                "title": "Comparability",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "mode",
+                    "displayName": "mode",
+                    "queryName": "options"
+                  },
+                  {
+                    "parameterName": "standardize",
+                    "queryName": "param_0"
+                  },
+                  {
+                    "parameterName": "standardize",
+                    "queryName": "param_1"
+                  }
+                ]
+              },
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "STRING",
+                    "values": [
+                      {
+                        "value": "Standardized (comparable across eras)"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "rework_note",
+            "textbox_spec": "**Entire page is stream-only (hourly grain):** rework signals are payload-derived \u2014 history awaits the **pass-2 payload backfill**. Counts are also thinned by the filtered feed (OQ-1): treat as plumbing validation, not ecosystem signal, until backfilled."
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "reopens_hourly",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rework_hourly",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "event_hour",
+                      "expression": "`event_hour`"
+                    },
+                    {
+                      "name": "pr_reopened",
+                      "expression": "`pr_reopened`"
+                    },
+                    {
+                      "name": "issues_reopened",
+                      "expression": "`issues_reopened`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "title": "Reopened PRs and issues per hour",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "event_hour",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "event_hour"
+                },
+                "y": {
+                  "fieldName": "pr_reopened",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "pr_reopened"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "closures_hourly",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rework_hourly",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "event_hour",
+                      "expression": "`event_hour`"
+                    },
+                    {
+                      "name": "pr_merged",
+                      "expression": "`pr_merged`"
+                    },
+                    {
+                      "name": "pr_closed_no_merge",
+                      "expression": "`pr_closed_no_merge`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "title": "PR closures per hour: merged vs closed-without-merge (OQ-2)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "event_hour",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "event_hour"
+                },
+                "y": {
+                  "fieldName": "pr_merged",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "pr_merged"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 4,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "review_outcomes",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "review_hourly",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "event_hour",
+                      "expression": "`event_hour`"
+                    },
+                    {
+                      "name": "reviews",
+                      "expression": "`reviews`"
+                    },
+                    {
+                      "name": "review_state",
+                      "expression": "`review_state`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Review outcomes per hour (dismissed = rework proxy)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "event_hour",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "event_hour"
+                },
+                "y": {
+                  "fieldName": "reviews",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "reviews"
+                },
+                "color": {
+                  "fieldName": "review_state",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "review_state"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 6,
+            "height": 6
+          }
+        }
+      ]
+    },
+    {
+      "name": "contribution",
+      "displayName": "Contribution",
+      "layout": [
+        {
+          "widget": {
+            "name": "std_contribution",
+            "queries": [
+              {
+                "name": "options",
+                "query": {
+                  "datasetName": "comparability_modes",
+                  "fields": [
+                    {
+                      "name": "mode",
+                      "expression": "`mode`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "param_0",
+                "query": {
+                  "datasetName": "bot_share_decade",
+                  "parameters": [
+                    {
+                      "name": "standardize",
+                      "keyword": "standardize"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "param_1",
+                "query": {
+                  "datasetName": "actors_decade",
+                  "parameters": [
+                    {
+                      "name": "standardize",
+                      "keyword": "standardize"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "param_2",
+                "query": {
+                  "datasetName": "contribution",
+                  "parameters": [
+                    {
+                      "name": "standardize",
+                      "keyword": "standardize"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-single-select",
+              "frame": {
+                "title": "Comparability",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "mode",
+                    "displayName": "mode",
+                    "queryName": "options"
+                  },
+                  {
+                    "parameterName": "standardize",
+                    "queryName": "param_0"
+                  },
+                  {
+                    "parameterName": "standardize",
+                    "queryName": "param_1"
+                  },
+                  {
+                    "parameterName": "standardize",
+                    "queryName": "param_2"
+                  }
+                ]
+              },
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "STRING",
+                    "values": [
+                      {
+                        "value": "Standardized (comparable across eras)"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "std_contribution_note",
+            "textbox_spec": "**Comparability control.** Defaults to *Standardized*, which applies the\nconstraints of the most constrained era to the whole series: collection-outage\ndays are dropped (they are floors, not measurements), and metrics read NULL\nwhere the signal was structurally absent rather than 0 \u2014 a zero is\nindistinguishable from \"it stopped happening\"; and levels from 2025-06-01 on are\n**scaled** onto the historical basis, which closes the artificial step where the\nfeed began publishing ~30% fewer events. The adjustment is applied to the recent\nsegment rather than to history, so the ~113 measured months stay measured and\nonly the ~11 affected ones become estimates. Switch to *Raw* to see the record as collected,\nstep and all.\n\nRe-basing covers the 2025-06-01 step only, where the cut was measured and\nuniform. It is **not** applied after 2025-10-08: the feed flaps week to week\nthrough 2026 and offers no stable basis to index against, so lifecycle series\nthere are unavailable rather than adjusted. See `docs/normalization_basis.md`."
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "bot_curve",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "bot_share_decade",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "bot_share",
+                      "expression": "`bot_share`"
+                    },
+                    {
+                      "name": "regime",
+                      "expression": "`regime`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "title": "Bot share of all events \u2014 the automation curve, 2020-present",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "month"
+                },
+                "y": {
+                  "fieldName": "bot_share",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "bot_share"
+                },
+                "color": {
+                  "fieldName": "regime",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "regime"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "actors_curve",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "actors_decade",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "avg_hourly_actors",
+                      "expression": "`avg_hourly_actors`"
+                    },
+                    {
+                      "name": "avg_hourly_actors_human",
+                      "expression": "`avg_hourly_actors_human`"
+                    },
+                    {
+                      "name": "regime",
+                      "expression": "`regime`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "title": "Avg distinct actors per hour, 2020-present (all vs human)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "month"
+                },
+                "y": {
+                  "fieldName": "avg_hourly_actors",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "avg_hourly_actors"
+                },
+                "color": {
+                  "fieldName": "regime",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "regime"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "contrib_note",
+            "textbox_spec": "**Stream-only tiles below:** concentration, per-actor percentiles, and new actors need **actor-grain history**, which the census import does not carry \u2014 unlocking them requires an actor-daily export from BigQuery (planned, not yet run). These are daily by construction (actor sets don't aggregate hourly)."
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "concentration",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "contribution",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "event_date",
+                      "expression": "`event_date`"
+                    },
+                    {
+                      "name": "top100_actor_share",
+                      "expression": "`top100_actor_share`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "title": "Top-100 actor share of daily events (stream era)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "event_date",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "event_date"
+                },
+                "y": {
+                  "fieldName": "top100_actor_share",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "top100_actor_share"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "new_actors",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "contribution",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "event_date",
+                      "expression": "`event_date`"
+                    },
+                    {
+                      "name": "new_actors",
+                      "expression": "`new_actors`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "New actors per day, relative to ingested history (stream era)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "event_date",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "event_date"
+                },
+                "y": {
+                  "fieldName": "new_actors",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "new_actors"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 11,
+            "width": 3,
+            "height": 6
+          }
+        }
+      ]
+    },
+    {
+      "name": "engagement",
+      "displayName": "Engagement (coverage-caveated)",
+      "layout": [
+        {
+          "widget": {
+            "name": "std_engagement",
+            "queries": [
+              {
+                "name": "options",
+                "query": {
+                  "datasetName": "comparability_modes",
+                  "fields": [
+                    {
+                      "name": "mode",
+                      "expression": "`mode`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "param_0",
+                "query": {
+                  "datasetName": "engagement_hourly",
+                  "parameters": [
+                    {
+                      "name": "standardize",
+                      "keyword": "standardize"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-single-select",
+              "frame": {
+                "title": "Comparability",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "mode",
+                    "displayName": "mode",
+                    "queryName": "options"
+                  },
+                  {
+                    "parameterName": "standardize",
+                    "queryName": "param_0"
+                  }
+                ]
+              },
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "STRING",
+                    "values": [
+                      {
+                        "value": "Standardized (comparable across eras)"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "engage_note",
+            "textbox_spec": "**Stream-only (hourly grain):** stars and forks are census-countable and their decade history is importable with a small **pass-1b export extension** \u2014 not yet run. Current data is the filtered feed (OQ-1): stream-observed counts, NOT ecosystem totals."
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "stars_hourly",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "engagement_hourly",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "event_hour",
+                      "expression": "`event_hour`"
+                    },
+                    {
+                      "name": "stars",
+                      "expression": "`stars`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "title": "Stars per hour (stream-observed, NOT census)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "event_hour",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "event_hour"
+                },
+                "y": {
+                  "fieldName": "stars",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "stars"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "forks_hourly",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "engagement_hourly",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "event_hour",
+                      "expression": "`event_hour`"
+                    },
+                    {
+                      "name": "forks",
+                      "expression": "`forks`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "title": "Forks per hour (stream-observed, NOT census)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "event_hour",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "event_hour"
+                },
+                "y": {
+                  "fieldName": "forks",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "forks"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 4,
+            "width": 3,
+            "height": 6
+          }
+        }
+      ]
+    },
+    {
+      "name": "sustainability",
+      "displayName": "Sustainability & Network",
+      "layout": [
+        {
+          "widget": {
+            "name": "std_sustain",
+            "queries": [
+              {
+                "name": "options",
+                "query": {
+                  "datasetName": "comparability_modes",
+                  "fields": [
+                    {
+                      "name": "mode",
+                      "expression": "`mode`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "param_0",
+                "query": {
+                  "datasetName": "retention",
+                  "parameters": [
+                    {
+                      "name": "standardize",
+                      "keyword": "standardize"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "param_1",
+                "query": {
+                  "datasetName": "network",
+                  "parameters": [
+                    {
+                      "name": "standardize",
+                      "keyword": "standardize"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-single-select",
+              "frame": {
+                "title": "Comparability",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "mode",
+                    "displayName": "mode",
+                    "queryName": "options"
+                  },
+                  {
+                    "parameterName": "standardize",
+                    "queryName": "param_0"
+                  },
+                  {
+                    "parameterName": "standardize",
+                    "queryName": "param_1"
+                  }
+                ]
+              },
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "STRING",
+                    "values": [
+                      {
+                        "value": "Standardized (comparable across eras)"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "sustain_note",
+            "textbox_spec": "**Stream-only:** retention and network structure need **actor-grain history** (same unlock as Contribution: an actor-daily BigQuery export). Both are inherently daily \u2014 retention is a day-over-day set comparison; with ~days of stream data these are early readings."
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "retention_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "retention",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "event_date",
+                      "expression": "`event_date`"
+                    },
+                    {
+                      "name": "retention_1d",
+                      "expression": "`retention_1d`"
+                    },
+                    {
+                      "name": "retention_7d",
+                      "expression": "`retention_7d`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "title": "Actor retention: 1-day and 7-day (stream era)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "event_date",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "event_date"
+                },
+                "y": {
+                  "fieldName": "retention_1d",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "retention_1d"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "connectivity",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "network",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "event_date",
+                      "expression": "`event_date`"
+                    },
+                    {
+                      "name": "multi_repo_actor_share",
+                      "expression": "`multi_repo_actor_share`"
+                    },
+                    {
+                      "name": "single_actor_repo_share",
+                      "expression": "`single_actor_repo_share`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "title": "Multi-repo actor share / single-actor repo share (stream era)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "event_date",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "event_date"
+                },
+                "y": {
+                  "fieldName": "multi_repo_actor_share",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "multi_repo_actor_share"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 4,
+            "width": 3,
+            "height": 6
+          }
+        }
+      ]
+    },
+    {
+      "name": "forecast",
+      "displayName": "Forecast",
+      "layout": [
+        {
+          "widget": {
+            "name": "std_forecast",
+            "queries": [
+              {
+                "name": "options",
+                "query": {
+                  "datasetName": "comparability_modes",
+                  "fields": [
+                    {
+                      "name": "mode",
+                      "expression": "`mode`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "param_0",
+                "query": {
+                  "datasetName": "forecast_fit",
+                  "parameters": [
+                    {
+                      "name": "standardize",
+                      "keyword": "standardize"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-single-select",
+              "frame": {
+                "title": "Comparability",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "mode",
+                    "displayName": "mode",
+                    "queryName": "options"
+                  },
+                  {
+                    "parameterName": "standardize",
+                    "queryName": "param_0"
+                  }
+                ]
+              },
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "STRING",
+                    "values": [
+                      {
+                        "value": "Standardized (comparable across eras)"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "forecast_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "forecast_eval",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "target",
+                      "expression": "`target`"
+                    },
+                    {
+                      "name": "method",
+                      "expression": "`method`"
+                    },
+                    {
+                      "name": "n_predictions",
+                      "expression": "`n_predictions`"
+                    },
+                    {
+                      "name": "mae",
+                      "expression": "`mae`"
+                    },
+                    {
+                      "name": "smape",
+                      "expression": "`smape`"
+                    },
+                    {
+                      "name": "mase",
+                      "expression": "`mase`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {
+                "title": "Method leaderboard (MASE < 1 beats naive)",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "target",
+                    "displayName": "target"
+                  },
+                  {
+                    "fieldName": "method",
+                    "displayName": "method"
+                  },
+                  {
+                    "fieldName": "n_predictions",
+                    "displayName": "n_predictions"
+                  },
+                  {
+                    "fieldName": "mae",
+                    "displayName": "mae"
+                  },
+                  {
+                    "fieldName": "smape",
+                    "displayName": "smape"
+                  },
+                  {
+                    "fieldName": "mase",
+                    "displayName": "mase"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "forecast_fit",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "forecast_fit",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "event_hour",
+                      "expression": "`event_hour`"
+                    },
+                    {
+                      "name": "events",
+                      "expression": "`events`"
+                    },
+                    {
+                      "name": "series",
+                      "expression": "`series`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "title": "seasonal_24h: prediction vs actual, hourly (total events)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "event_hour",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "event_hour"
+                },
+                "y": {
+                  "fieldName": "events",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "events"
+                },
+                "color": {
+                  "fieldName": "series",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "series"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 7
+          }
+        }
+      ]
+    }
+  ]
+}
