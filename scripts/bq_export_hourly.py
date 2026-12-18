@@ -15,7 +15,7 @@ the raw material for ``bronze.bq_ecosystem_hourly`` — commit them.
 
 Requires the ``bq`` CLI authenticated with a billing project:
 
-    python scripts/bq_export_hourly.py --project sematryx-481510 \
+    python scripts/bq_export_hourly.py --project <your-gcp-project> \
         --years 2016-2025
 """
 

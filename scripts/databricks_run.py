@@ -25,7 +25,7 @@ Subcommands:
 Typical first run:
 
     python scripts/databricks_run.py check
-    python scripts/databricks_run.py sync-repo --branch claude/github-observatory-spec-lfr2c4
+    python scripts/databricks_run.py sync-repo --branch main
     python scripts/databricks_run.py run-notebook \
         /Repos/<me>/github-engineering-observatory/notebooks/01_download_and_profile
     python scripts/databricks_run.py run-notebook \
@@ -45,7 +45,7 @@ import urllib.request
 
 REPO_URL = "https://github.com/smartofficialintelligence/github-engineering-observatory"
 REPO_NAME = "github-engineering-observatory"
-DEFAULT_BRANCH = "claude/github-observatory-spec-lfr2c4"
+DEFAULT_BRANCH = "main"
 POLL_SECONDS = 20
 TERMINAL_STATES = {"TERMINATED", "SKIPPED", "INTERNAL_ERROR"}
 

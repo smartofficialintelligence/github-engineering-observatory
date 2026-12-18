@@ -10,7 +10,7 @@ Full spec: [`docs/lifecycle_metrics_spec.md`](../../docs/lifecycle_metrics_spec.
 
 Verify with `gcloud auth list` and `gcloud config get project`:
 
-* GCP project (`sematryx-481510` for this repo)
+* GCP project (`<your-gcp-project>` for this repo)
 * `gcloud auth login` completed on the executing machine
 * Dataproc Serverless API enabled: `gcloud services enable dataproc.googleapis.com`
 * GCS bucket in the same region as Dataproc (e.g. `us-central1`)
@@ -30,7 +30,7 @@ full backfill.
 
 ```bash
 python pipelines/gcp_lifecycle_backfill/submit.py bench \
-    --project sematryx-481510 \
+    --project <your-gcp-project> \
     --region us-central1 \
     --bucket <your-bucket> \
     --year 2023 --month 6
@@ -48,7 +48,7 @@ criterion.
 
 ```bash
 python pipelines/gcp_lifecycle_backfill/validate.py \
-    --project sematryx-481510 \
+    --project <your-gcp-project> \
     --year 2023 --month 6 \
     --spark-gs gs://<your-bucket>/lifecycle_out/year=2023/month=06
 ```
@@ -63,7 +63,7 @@ One batch per year (parallel-safe; failures re-runnable per-year):
 
 ```bash
 python pipelines/gcp_lifecycle_backfill/submit.py backfill \
-    --project sematryx-481510 \
+    --project <your-gcp-project> \
     --region us-central1 \
     --bucket <your-bucket> \
     --years 2020-2025
