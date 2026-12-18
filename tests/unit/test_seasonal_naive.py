@@ -105,3 +105,12 @@ def test_mase_uses_same_evaluable_hours():
     assert seasonal.mase == 0.0
     naive = evals["naive_1h"]
     assert naive.mase == pytest.approx(1.0)
+
+
+def test_mase_uses_hours_shared_with_naive_on_gapped_series():
+    """A seasonal prediction whose previous hour is missing has no naive
+    counterpart, so it stays out of the MASE numerator."""
+    offsets_values = [(0, 0.0), (1, 10.0), (24, 100.0), (25, 20.0)]
+    series = [(T0 + dt.timedelta(hours=o), v) for o, v in offsets_values]
+    seasonal = by_method(sn.evaluate_methods(series, "x"))["seasonal_24h"]
+    assert seasonal.mase == pytest.approx(10 / 80)

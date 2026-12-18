@@ -94,3 +94,11 @@ def test_gap_safe_division_everywhere():
         assert "/ 0" not in sql
         if "_share" in sql or "_cv" in sql or "retention" in sql:
             assert "try_divide" in sql, builder.__name__
+
+
+def test_retention_is_zero_not_null_when_baseline_exists():
+    """Disjoint actor sets give no lag row; with a baseline day present
+    that is zero retention, while a missing baseline day stays NULL."""
+    sql = gs.retention_daily_merge_sql("r1")
+    for lag, base in (("l1", "b1"), ("l7", "b7")):
+        assert f"CASE WHEN {base}.prev IS NOT NULL THEN COALESCE({lag}.retained, 0) END" in sql

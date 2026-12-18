@@ -93,10 +93,14 @@ lag7 AS (
 base1 AS (SELECT event_date + INTERVAL 1 DAY AS event_date, active_actors AS prev FROM days),
 base7 AS (SELECT event_date + INTERVAL 7 DAYS AS event_date, active_actors AS prev FROM days)
 SELECT d.event_date, d.active_actors, d.active_actors_human,
-       l1.retained AS retained_from_1d,
-       try_divide(CAST(l1.retained AS DOUBLE), b1.prev) AS retention_1d,
-       l7.retained AS retained_from_7d,
-       try_divide(CAST(l7.retained AS DOUBLE), b7.prev) AS retention_7d,
+       -- zero retention when the baseline day exists but no actor carried
+       -- over; NULL only when the baseline day itself is missing
+       CASE WHEN b1.prev IS NOT NULL THEN COALESCE(l1.retained, 0) END AS retained_from_1d,
+       try_divide(CAST(CASE WHEN b1.prev IS NOT NULL THEN COALESCE(l1.retained, 0) END AS DOUBLE),
+                  b1.prev) AS retention_1d,
+       CASE WHEN b7.prev IS NOT NULL THEN COALESCE(l7.retained, 0) END AS retained_from_7d,
+       try_divide(CAST(CASE WHEN b7.prev IS NOT NULL THEN COALESCE(l7.retained, 0) END AS DOUBLE),
+                  b7.prev) AS retention_7d,
        {_run_cols(run_id)}
 FROM days d
 LEFT JOIN lag1 l1 USING (event_date)

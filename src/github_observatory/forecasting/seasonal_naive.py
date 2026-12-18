@@ -101,6 +101,9 @@ def evaluate_methods(
     evals: list[MethodEval] = []
     for method, predict in predictors.items():
         rows: list[tuple[dt.datetime, float, float]] = []
+        # MASE compares the method with naive_1h on the same hours, so
+        # both error lists only take hours where both can predict.
+        shared_errors: list[float] = []
         naive_errors: list[float] = []
         for hour in sorted(series):
             prediction = predict(hour)
@@ -109,6 +112,7 @@ def evaluate_methods(
             rows.append((hour, prediction, series[hour]))
             naive_prediction = naive(hour)
             if naive_prediction is not None:
+                shared_errors.append(abs(prediction - series[hour]))
                 naive_errors.append(abs(naive_prediction - series[hour]))
         if rows:
             errors = [abs(p - a) for _, p, a in rows]
@@ -120,7 +124,8 @@ def evaluate_methods(
             ]
             smape = sum(smape_terms) / len(smape_terms) if smape_terms else None
             naive_mae = sum(naive_errors) / len(naive_errors) if naive_errors else None
-            mase = mae / naive_mae if naive_mae else None
+            shared_mae = sum(shared_errors) / len(shared_errors) if shared_errors else None
+            mase = shared_mae / naive_mae if naive_mae else None
         else:
             mae = smape = mase = None
         evals.append(
