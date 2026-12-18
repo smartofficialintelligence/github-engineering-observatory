@@ -254,3 +254,38 @@ def test_cli_dry_run(tmp_path, capsys):
     assert '"lines_read": 2' in out
     assert '"quarantined": 1' in out
     assert "quarantine sample: line 2" in out
+
+
+def test_succeeded_files_sql_filters_bronze_successes():
+    sql = bi.succeeded_files_sql(["2026-09-04-0.json.gz", "o'dd.json.gz"])
+    assert bi.INGESTION_AUDIT_TABLE in sql
+    assert f"phase = '{bi.PHASE_BRONZE}'" in sql
+    assert f"status = '{bi.STATUS_SUCCEEDED}'" in sql
+    assert "'2026-09-04-0.json.gz'" in sql
+    assert "'o''dd.json.gz'" in sql  # quotes are escaped
+
+
+def test_ingested_source_files_skips_query_for_empty_input():
+    class NoSpark:
+        def sql(self, _):  # pragma: no cover - must not be called
+            raise AssertionError("no query expected")
+
+    assert bi.ingested_source_files(NoSpark(), []) == set()
+
+
+def test_ingested_source_files_returns_names():
+    class FakeResult:
+        def collect(self):
+            return [{"source_file": "a.json.gz"}]
+
+    class FakeSpark:
+        def __init__(self):
+            self.queries = []
+
+        def sql(self, query):
+            self.queries.append(query)
+            return FakeResult()
+
+    spark = FakeSpark()
+    assert bi.ingested_source_files(spark, ["a.json.gz", "b.json.gz"]) == {"a.json.gz"}
+    assert len(spark.queries) == 1

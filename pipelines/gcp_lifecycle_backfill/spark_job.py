@@ -93,16 +93,26 @@ def _cd(cond: str) -> str:
     return f"COUNT(DISTINCT CASE WHEN {cond} THEN id END)"
 
 
-def _cs(cond: str, expr: str = "1") -> str:
-    """SUM(expr WHERE cond) — for numeric aggregates (e.g. download counts)."""
-    return f"SUM(CASE WHEN {cond} THEN {expr} ELSE 0L END)"
-
-
 def aggregate_sql(view: str) -> str:
     """Build the 34-column hourly aggregate SQL over a view of already-loaded
     events (columns: id, type, public, created_at, actor_id, actor_login,
     repo_id, payload). One row per UTC hour of clean events."""
+    # Download counts are summed once per release event id. A plain SUM
+    # over the view would count a duplicated event id twice, while every
+    # other column here is COUNT(DISTINCT id).
     return f"""
+WITH release_dl AS (
+    SELECT event_hour, SUM(dl) AS release_download_count_sum
+    FROM (
+        SELECT date_trunc('HOUR', created_at) AS event_hour, id,
+               MAX({RELEASE_DL_SUM}) AS dl
+        FROM {view}
+        WHERE type = 'ReleaseEvent' AND {BLOCK_OUT_WHERE}
+        GROUP BY date_trunc('HOUR', created_at), id
+    )
+    GROUP BY event_hour
+),
+base AS (
 SELECT
     date_trunc('HOUR', created_at) AS event_hour,
     -- census (10 columns; match pass-1 bq_export_hourly.py output)
@@ -157,12 +167,16 @@ SELECT
     {_cd("type = 'IssueCommentEvent'"
          " AND get_json_object(payload, '$.issue.pull_request') IS NOT NULL")} AS issue_comments_on_prs,
     {_cd("type = 'PullRequestReviewCommentEvent'")} AS pr_review_comments,
-    {_cd("type = 'CommitCommentEvent'")} AS commit_comments,
-    -- Release adoption (new)
-    {_cs("type = 'ReleaseEvent'", RELEASE_DL_SUM)} AS release_download_count_sum
+    {_cd("type = 'CommitCommentEvent'")} AS commit_comments
 FROM {view}
 WHERE {BLOCK_OUT_WHERE}
 GROUP BY event_hour
+)
+SELECT b.*,
+    -- Release adoption (new)
+    COALESCE(r.release_download_count_sum, 0L) AS release_download_count_sum
+FROM base AS b
+LEFT JOIN release_dl AS r ON r.event_hour = b.event_hour
 """
 
 

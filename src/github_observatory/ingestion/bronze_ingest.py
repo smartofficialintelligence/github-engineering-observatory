@@ -448,6 +448,30 @@ def write_audit_rows(spark: Any, rows: Sequence[dict[str, Any]]) -> None:
         spark.catalog.dropTempView(view)
 
 
+def succeeded_files_sql(source_files: Sequence[str]) -> str:
+    """SQL listing which of ``source_files`` have a succeeded Bronze audit row."""
+    quoted = ", ".join("'" + name.replace("'", "''") + "'" for name in source_files)
+    return (
+        f"SELECT DISTINCT source_file FROM {INGESTION_AUDIT_TABLE} "
+        f"WHERE phase = '{PHASE_BRONZE}' AND status = '{STATUS_SUCCEEDED}' "
+        f"AND source_file IN ({quoted})"
+    )
+
+
+def ingested_source_files(spark: Any, source_files: Sequence[str]) -> set[str]:
+    """Names among ``source_files`` that Bronze has fully ingested.
+
+    A file can sit on the volume without being ingested: the download
+    landed but the ingest run failed or died before writing its audit
+    row. Callers use this to retry those files instead of trusting file
+    existence alone.
+    """
+    if not source_files:
+        return set()
+    rows = spark.sql(succeeded_files_sql(source_files)).collect()
+    return {row["source_file"] for row in rows}
+
+
 _AUDIT_COLUMNS = (
     "run_id", "phase", "source_file", "source_hour", "started_at",
     "completed_at", "status", "error_message", "source_url", "http_status",

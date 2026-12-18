@@ -62,6 +62,27 @@ if missing:
     new_paths = [r.dest_path for r in results if r.status == "downloaded"]
 
 create_bronze_tables(spark)
+
+# A file already on the volume is not proof that Bronze has it: an ingest
+# that failed or died (as on Sep 4, 2026) leaves the file behind with no
+# succeeded audit row, and the existence check above would skip it forever.
+# Retry those within the same window. Bronze MERGEs, so a re-ingest is safe.
+from github_observatory.ingestion.bronze_ingest import ingested_source_files
+
+on_volume = {
+    archive_filename(h): os.path.join(RAW_VOLUME_PATH, archive_filename(h))
+    for h in candidates
+    if os.path.exists(os.path.join(RAW_VOLUME_PATH, archive_filename(h)))
+}
+done = ingested_source_files(spark, sorted(on_volume))
+retry_paths = [
+    path for name, path in sorted(on_volume.items())
+    if name not in done and path not in new_paths
+]
+if retry_paths:
+    print(f"retrying {len(retry_paths)} file(s) on the volume with no succeeded Bronze ingest")
+    new_paths = sorted(set(new_paths) | set(retry_paths))
+
 if new_paths:
     stats = ingest_files(spark, new_paths)
     for s in stats:

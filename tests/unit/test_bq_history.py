@@ -60,7 +60,7 @@ def test_census_and_payload_columns_partition_gold_metrics():
 
 def test_gold_merge_never_touches_stream_rows():
     sql = bh.gold_merge_sql("r1")
-    assert "WHEN MATCHED AND t.source = 'bigquery' THEN UPDATE SET *" in sql
+    assert "WHEN MATCHED AND t.source = 'bigquery' THEN UPDATE SET" in sql
     assert re.search(r"WHEN MATCHED THEN", sql) is None  # no unconditional update
     assert "WHEN NOT MATCHED THEN INSERT *" in sql
     assert "'bigquery' AS source" in sql
@@ -72,6 +72,18 @@ def test_gold_merge_nulls_every_payload_column():
         assert f"CAST(NULL AS BIGINT) AS {column}" in sql
     for column in bh.CENSUS_COLUMNS:
         assert column in sql
+
+
+def test_gold_merge_rerun_keeps_lifecycle_payload():
+    """Re-running the census merge after the pass-2 lifecycle import must
+    not put NULLs back into the payload columns of matched rows."""
+    sql = bh.gold_merge_sql("r1")
+    matched = sql.split("THEN UPDATE SET", 1)[1].split("WHEN NOT MATCHED", 1)[0]
+    assert "*" not in matched
+    for column in bh.PAYLOAD_COLUMNS:
+        assert f"t.{column}" not in matched
+    for column in (*bh.CENSUS_COLUMNS, *bh.GOLD_PROVENANCE_COLUMNS):
+        assert f"t.{column} = s.{column}" in matched
 
 
 def test_stream_merge_stamps_stream_source():

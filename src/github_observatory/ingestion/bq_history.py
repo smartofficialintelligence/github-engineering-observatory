@@ -176,12 +176,30 @@ def ingest_bronze(spark: Any, rows: Iterable[dict[str, Any]], *, run_id: str | N
     return len(data)
 
 
+GOLD_PROVENANCE_COLUMNS = (
+    "metric_version",
+    "gold_run_id",
+    "gold_built_at",
+    "source",
+    "era",
+    "era_ordinal",
+    "in_outage",
+)
+
+
 def gold_merge_sql(run_id: str) -> str:
     """Historical census rows into Gold. Must emit the v5 comparability
     columns too: the MERGE uses INSERT *, so source and target schemas
     have to line up."""
     null_cols = ",\n           ".join(
         f"CAST(NULL AS BIGINT) AS {c}" for c in PAYLOAD_COLUMNS
+    )
+    # A matched historical row only refreshes census and provenance
+    # columns. The payload columns stay as they are, because the pass-2
+    # lifecycle import (bq_lifecycle_history) fills them on the same rows,
+    # and UPDATE SET * would put the NULLs above back on a re-run.
+    matched_set = ",\n    ".join(
+        f"t.{c} = s.{c}" for c in (*CENSUS_COLUMNS, *GOLD_PROVENANCE_COLUMNS)
     )
     return f"""
 MERGE INTO {GOLD_ECOSYSTEM_HOURLY_TABLE} AS t
@@ -199,7 +217,8 @@ USING (
     FROM {BQ_ECOSYSTEM_HOURLY_TABLE}
 ) AS s
 ON t.event_hour = s.event_hour
-WHEN MATCHED AND t.source = '{SOURCE_BIGQUERY}' THEN UPDATE SET *
+WHEN MATCHED AND t.source = '{SOURCE_BIGQUERY}' THEN UPDATE SET
+    {matched_set}
 WHEN NOT MATCHED THEN INSERT *"""
 
 

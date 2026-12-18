@@ -58,13 +58,25 @@ def _cd(cond: str) -> str:
     return f"COUNT(DISTINCT IF({cond}, id, NULL))"
 
 
-def _cs(cond: str, expr: str) -> str:
-    return f"SUM(IF({cond}, {expr}, 0))"
-
-
 def build_bq_query(year: int, month: int) -> str:
     """Aggregate SQL for one month of githubarchive.year.YYYY."""
+    # Download counts are summed once per release event id, as in
+    # spark_job.aggregate_sql.
     return f"""
+WITH release_dl AS (
+    SELECT event_hour, SUM(dl) AS release_download_count_sum
+    FROM (
+        SELECT FORMAT_TIMESTAMP('%Y-%m-%dT%H:00:00Z',
+                                TIMESTAMP_TRUNC(created_at, HOUR)) AS event_hour,
+               id, MAX({RELEASE_DL}) AS dl
+        FROM `githubarchive.month.{year}{month:02d}`
+        WHERE type = 'ReleaseEvent'
+          AND public AND repo.id IS NOT NULL AND created_at IS NOT NULL
+        GROUP BY 1, 2
+    )
+    GROUP BY event_hour
+),
+base AS (
 SELECT
     FORMAT_TIMESTAMP('%Y-%m-%dT%H:00:00Z',
                      TIMESTAMP_TRUNC(created_at, HOUR)) AS event_hour,
@@ -114,15 +126,18 @@ SELECT
     {_cd("type = 'IssueCommentEvent'"
          " AND JSON_EXTRACT(payload, '$.issue.pull_request') IS NOT NULL")} AS issue_comments_on_prs,
     {_cd("type = 'PullRequestReviewCommentEvent'")} AS pr_review_comments,
-    {_cd("type = 'CommitCommentEvent'")} AS commit_comments,
-    {_cs("type = 'ReleaseEvent'", RELEASE_DL)} AS release_download_count_sum
+    {_cd("type = 'CommitCommentEvent'")} AS commit_comments
 -- githubarchive.month.YYYYMM is 1/12 the bytes of year.YYYY — the year
 -- table is unpartitioned and a WHERE on EXTRACT(MONTH) still scans the
 -- whole thing (~$30 vs ~$2.50 for one month of validation).
 FROM `githubarchive.month.{year}{month:02d}`
 WHERE public AND repo.id IS NOT NULL AND created_at IS NOT NULL
 GROUP BY 1
-ORDER BY 1
+)
+SELECT b.*, IFNULL(r.release_download_count_sum, 0) AS release_download_count_sum
+FROM base AS b
+LEFT JOIN release_dl AS r USING (event_hour)
+ORDER BY b.event_hour
 """
 
 
