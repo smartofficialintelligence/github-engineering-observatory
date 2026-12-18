@@ -21,6 +21,10 @@ import datetime as dt
 # run on 2026-10-16 hit "Java heap space" after four files.
 dbutils.widgets.text("start", "2026-07-27T00", "Start hour (UTC, YYYY-MM-DDTHH)")
 dbutils.widgets.text("hours", "72", "Hours")
+# build=false loads Bronze only; notebook 12 uses it to rebuild Silver and
+# Gold once per day instead of once per small run.
+dbutils.widgets.dropdown("build", "true", ["true", "false"], "Build Silver + Gold")
+BUILD = dbutils.widgets.get("build") == "true"
 BACKFILL_START = dt.datetime.strptime(
     dbutils.widgets.get("start"), "%Y-%m-%dT%H"
 ).replace(tzinfo=dt.timezone.utc)
@@ -73,6 +77,9 @@ assert len(stats_list) == len(paths), "some files failed — check bronze.ingest
 # COMMAND ----------
 
 # DBTITLE 1,Silver + Gold hourly over the window
+if not BUILD:
+    dbutils.notebook.exit(f"bronze only: {len(stats_list)} files, inserted {total_inserted}")
+
 from github_observatory.silver.transforms import build_silver, create_silver_tables
 from github_observatory.gold.metrics import build_gold, create_gold_tables
 
