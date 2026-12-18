@@ -16,8 +16,15 @@
 # DBTITLE 1,Parameters
 import datetime as dt
 
-BACKFILL_START = dt.datetime(2026, 7, 27, 0, tzinfo=dt.timezone.utc)
-BACKFILL_HOURS = 72
+# Widgets so a gap can be refilled without editing the notebook, e.g.
+# start=2026-09-04T00, hours=24. Keep runs small on Free Edition: a 24-hour
+# run on 2026-10-16 hit "Java heap space" after four files.
+dbutils.widgets.text("start", "2026-07-27T00", "Start hour (UTC, YYYY-MM-DDTHH)")
+dbutils.widgets.text("hours", "72", "Hours")
+BACKFILL_START = dt.datetime.strptime(
+    dbutils.widgets.get("start"), "%Y-%m-%dT%H"
+).replace(tzinfo=dt.timezone.utc)
+BACKFILL_HOURS = int(dbutils.widgets.get("hours"))
 
 hours = [BACKFILL_START + dt.timedelta(hours=i) for i in range(BACKFILL_HOURS)]
 print(f"window: {hours[0]} .. {hours[-1]} ({len(hours)} hours)")

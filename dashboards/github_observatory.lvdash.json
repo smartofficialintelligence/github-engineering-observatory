@@ -354,7 +354,7 @@
       "name": "forecast_fit",
       "displayName": "forecast_fit",
       "queryLines": [
-        "\n            SELECT event_hour, actual, prediction\n            FROM github_observatory.gold.forecast_predictions\n            WHERE target = 'total_events' AND method = 'seasonal_24h'\n              AND event_hour >= current_timestamp() - INTERVAL 30 DAYS\n              AND (IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Raw (as collected)' OR NOT ((CAST(event_hour AS DATE) BETWEEN DATE'2019-09-12' AND DATE'2019-09-12') OR (CAST(event_hour AS DATE) BETWEEN DATE'2020-08-21' AND DATE'2020-08-23') OR (CAST(event_hour AS DATE) BETWEEN DATE'2021-03-09' AND DATE'2021-03-10') OR (CAST(event_hour AS DATE) BETWEEN DATE'2021-05-08' AND DATE'2021-05-11') OR (CAST(event_hour AS DATE) BETWEEN DATE'2021-08-26' AND DATE'2021-08-27') OR (CAST(event_hour AS DATE) BETWEEN DATE'2021-10-06' AND DATE'2021-10-29') OR (CAST(event_hour AS DATE) BETWEEN DATE'2025-10-09' AND DATE'2025-10-14')))"
+        "\n            WITH fit AS (\n              SELECT event_hour, actual, prediction\n              FROM github_observatory.gold.forecast_predictions\n              WHERE target = 'total_events' AND method = 'seasonal_24h'\n                AND event_hour >= (\n                  SELECT MAX(event_hour) - INTERVAL 30 DAYS\n                  FROM github_observatory.gold.forecast_predictions\n                  WHERE target = 'total_events' AND method = 'seasonal_24h')\n                AND (IFNULL(:standardize, 'Standardized (comparable across eras)') = 'Raw (as collected)' OR NOT ((CAST(event_hour AS DATE) BETWEEN DATE'2019-09-12' AND DATE'2019-09-12') OR (CAST(event_hour AS DATE) BETWEEN DATE'2020-08-21' AND DATE'2020-08-23') OR (CAST(event_hour AS DATE) BETWEEN DATE'2021-03-09' AND DATE'2021-03-10') OR (CAST(event_hour AS DATE) BETWEEN DATE'2021-05-08' AND DATE'2021-05-11') OR (CAST(event_hour AS DATE) BETWEEN DATE'2021-08-26' AND DATE'2021-08-27') OR (CAST(event_hour AS DATE) BETWEEN DATE'2021-10-06' AND DATE'2021-10-29') OR (CAST(event_hour AS DATE) BETWEEN DATE'2025-10-09' AND DATE'2025-10-14')))\n            )\n            SELECT event_hour, 'actual' AS series, actual AS events FROM fit\n            UNION ALL\n            SELECT event_hour, 'seasonal_24h prediction', prediction FROM fit"
       ],
       "parameters": [
         {
@@ -2474,7 +2474,7 @@
               }
             ],
             "spec": {
-              "version": 3,
+              "version": 2,
               "widgetType": "table",
               "frame": {
                 "title": "Method leaderboard (MASE < 1 beats naive)",
@@ -2484,51 +2484,27 @@
                 "columns": [
                   {
                     "fieldName": "target",
-                    "displayName": "target",
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
+                    "displayName": "target"
                   },
                   {
                     "fieldName": "method",
-                    "displayName": "method",
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
+                    "displayName": "method"
                   },
                   {
                     "fieldName": "n_predictions",
-                    "displayName": "n_predictions",
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
+                    "displayName": "n_predictions"
                   },
                   {
                     "fieldName": "mae",
-                    "displayName": "mae",
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
+                    "displayName": "mae"
                   },
                   {
                     "fieldName": "smape",
-                    "displayName": "smape",
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
+                    "displayName": "smape"
                   },
                   {
                     "fieldName": "mase",
-                    "displayName": "mase",
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
+                    "displayName": "mase"
                   }
                 ]
               }
@@ -2556,12 +2532,12 @@
                       "expression": "`event_hour`"
                     },
                     {
-                      "name": "actual",
-                      "expression": "`actual`"
+                      "name": "events",
+                      "expression": "`events`"
                     },
                     {
-                      "name": "prediction",
-                      "expression": "`prediction`"
+                      "name": "series",
+                      "expression": "`series`"
                     }
                   ]
                 }
@@ -2583,11 +2559,18 @@
                   "displayName": "event_hour"
                 },
                 "y": {
-                  "fieldName": "actual",
+                  "fieldName": "events",
                   "scale": {
                     "type": "quantitative"
                   },
-                  "displayName": "actual"
+                  "displayName": "events"
+                },
+                "color": {
+                  "fieldName": "series",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "series"
                 }
               }
             }

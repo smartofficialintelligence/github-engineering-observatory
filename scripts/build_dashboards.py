@@ -211,6 +211,13 @@ def filter_widget(name, title, dataset_names, pos):
     }
 
 
+# Charts use spec version 3; counters and tables use version 2. A table or
+# counter published as version 3 imports, then renders "Invalid widget
+# definition is imported" in the UI, which is how the Forecast leaderboard
+# and every Pipeline Health tile except the bar chart shipped.
+WIDGET_SPEC_VERSION = {"table": 2, "counter": 2}
+
+
 def widget(name, dataset_name, wtype, title, encodings, pos, fields=None):
     # Tables and counters render raw rows; aggregate mode leaves them
     # with "no fields selected".
@@ -224,7 +231,7 @@ def widget(name, dataset_name, wtype, title, encodings, pos, fields=None):
             "name": name,
             "queries": [{"name": "main_query", "query": query}],
             "spec": {
-                "version": 3,
+                "version": WIDGET_SPEC_VERSION.get(wtype, 3),
                 "widgetType": wtype,
                 "frame": {"title": title, "showTitle": True},
                 "encodings": encodings,
@@ -253,8 +260,7 @@ def line_enc(x, y, color=None, y_display=None):
 def table_enc(columns):
     return {
         "columns": [
-            {"fieldName": c, "displayName": c, "booleanValues": ["false", "true"]}
-            for c in columns
+            {"fieldName": c, "displayName": c} for c in columns
         ]
     }
 
@@ -505,12 +511,24 @@ OBSERVATORY = {
             SELECT target, method, n_predictions, ROUND(mae, 1) AS mae,
                    ROUND(smape, 4) AS smape, ROUND(mase, 3) AS mase
             FROM {G}.forecast_eval ORDER BY target, mase"""),
+        # Last 30 days *of predictions*, not of the wall clock: if the
+        # forecast step stalls, the chart shows the latest fit instead of
+        # going blank. Long form so actual and prediction plot as two lines.
         dataset("forecast_fit", f"""
-            SELECT event_hour, actual, prediction
-            FROM {G}.forecast_predictions
-            WHERE target = 'total_events' AND method = 'seasonal_24h'
-              AND event_hour >= current_timestamp() - INTERVAL 30 DAYS
-              AND {outage_where('event_hour')}""", standardizable=True),
+            WITH fit AS (
+              SELECT event_hour, actual, prediction
+              FROM {G}.forecast_predictions
+              WHERE target = 'total_events' AND method = 'seasonal_24h'
+                AND event_hour >= (
+                  SELECT MAX(event_hour) - INTERVAL 30 DAYS
+                  FROM {G}.forecast_predictions
+                  WHERE target = 'total_events' AND method = 'seasonal_24h')
+                AND {outage_where('event_hour')}
+            )
+            SELECT event_hour, 'actual' AS series, actual AS events FROM fit
+            UNION ALL
+            SELECT event_hour, 'seasonal_24h prediction', prediction FROM fit""",
+                standardizable=True),
     ],
     "pages": [
         {
@@ -703,10 +721,10 @@ OBSERVATORY = {
                                field("smape"), field("mase")]),
                 widget("forecast_fit", "forecast_fit", "line",
                        "seasonal_24h: prediction vs actual, hourly (total events)",
-                       line_enc("event_hour", "actual"),
+                       line_enc("event_hour", "events", color="series"),
                        (3, 0, 3, 7),
-                       fields=[field("event_hour"), field("actual"),
-                               field("prediction")]),
+                       fields=[field("event_hour"), field("events"),
+                               field("series")]),
             ],
         },
     ],

@@ -43,12 +43,15 @@ authoritative runtime — after every build.
 
 from __future__ import annotations
 
+import datetime as dt
 import logging
 import uuid
+from collections.abc import Iterable
 from typing import Any
 
 from github_observatory.common.config import (
     EVENTS_RAW_TABLE,
+    GOLD_DATA_QUALITY_TABLE,
     SILVER_EVENTS_TABLE,
     SILVER_ISSUE_EVENTS_TABLE,
     SILVER_PR_EVENTS_TABLE,
@@ -312,3 +315,47 @@ def build_silver(spark: Any, *, where: str = "TRUE") -> dict[str, dict[str, int]
         results[table] = metrics
         logger.info("silver merge %s: %s", table, metrics)
     return results
+
+
+# -- refresh window ------------------------------------------------------------
+#
+# The hourly job rebuilds Silver only for the last day or two of
+# source_date. A file that lands in Bronze late (a catch-up download, a
+# manual backfill) has an older source_date, so it never reaches Silver,
+# and the data-quality parity check then fails on every run from then on.
+# That is what happened to five 2026-09-04 hours ingested on 2026-10-16.
+# The fix: also rebuild any date the last data-quality pass found out of
+# parity, a few dates per run so one bad backlog can't blow up a run.
+
+MAX_STRANDED_DATES_PER_RUN = 7
+
+
+def stranded_dates_sql(limit: int = MAX_STRANDED_DATES_PER_RUN) -> str:
+    """Dates holding Bronze files that the last data-quality pass found
+    out of parity with Silver (oldest first, at most ``limit``)."""
+    return (
+        f"SELECT DISTINCT CAST(source_hour AS DATE) AS source_date\n"
+        f"FROM {GOLD_DATA_QUALITY_TABLE}\n"
+        f"WHERE NOT parity_ok AND source_hour IS NOT NULL\n"
+        f"ORDER BY source_date\n"
+        f"LIMIT {int(limit)}"
+    )
+
+
+def refresh_window_where(window_start: dt.date, stranded: Iterable[dt.date] = ()) -> str:
+    """Predicate on ``source_date`` covering the rolling window plus any
+    stranded dates that fall before it."""
+    where = f"source_date >= DATE'{window_start.isoformat()}'"
+    extra = sorted({d for d in stranded if d is not None and d < window_start})
+    if extra:
+        dates = ", ".join(f"DATE'{d.isoformat()}'" for d in extra)
+        where = f"({where} OR source_date IN ({dates}))"
+    return where
+
+
+def stranded_dates(spark: Any, limit: int = MAX_STRANDED_DATES_PER_RUN) -> list[dt.date]:
+    """Read the stranded dates; an empty list if the data-quality table
+    doesn't exist yet (first run)."""
+    if not spark.catalog.tableExists(GOLD_DATA_QUALITY_TABLE):
+        return []
+    return [r["source_date"] for r in spark.sql(stranded_dates_sql(limit)).collect()]

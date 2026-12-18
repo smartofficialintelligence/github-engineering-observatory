@@ -88,3 +88,26 @@ def test_quality_flag_priority_order_in_sql():
 def test_bot_suffix_constant_used_in_sql():
     assert tr.BOT_LOGIN_SUFFIX == "[bot]"
     assert "[bot]" in tr.events_merge_sql("r")
+
+
+def test_refresh_window_where_without_stranded_dates():
+    import datetime as dt
+    assert tr.refresh_window_where(dt.date(2026, 12, 17)) == "source_date >= DATE'2026-12-17'"
+
+
+def test_refresh_window_where_adds_only_dates_before_the_window():
+    import datetime as dt
+    where = tr.refresh_window_where(
+        dt.date(2026, 12, 17),
+        [dt.date(2026, 9, 4), dt.date(2026, 12, 18), dt.date(2026, 9, 4), None],
+    )
+    assert where == (
+        "(source_date >= DATE'2026-12-17' OR source_date IN (DATE'2026-09-04'))"
+    )
+
+
+def test_stranded_dates_sql_reads_failed_parity_and_is_bounded():
+    sql = tr.stranded_dates_sql(3)
+    assert "NOT parity_ok" in sql
+    assert "gold.data_quality" in sql
+    assert sql.rstrip().endswith("LIMIT 3")

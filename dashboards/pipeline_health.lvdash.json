@@ -60,7 +60,7 @@
               }
             ],
             "spec": {
-              "version": 3,
+              "version": 2,
               "widgetType": "counter",
               "frame": {
                 "title": "Data-quality violations (must be 0)",
@@ -104,7 +104,7 @@
               }
             ],
             "spec": {
-              "version": 3,
+              "version": 2,
               "widgetType": "counter",
               "frame": {
                 "title": "Hours behind now (publication lag \u2248 2h is normal)",
@@ -148,7 +148,7 @@
               }
             ],
             "spec": {
-              "version": 3,
+              "version": 2,
               "widgetType": "table",
               "frame": {
                 "title": "Row counts by layer",
@@ -158,19 +158,11 @@
                 "columns": [
                   {
                     "fieldName": "layer",
-                    "displayName": "layer",
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
+                    "displayName": "layer"
                   },
                   {
                     "fieldName": "rows",
-                    "displayName": "rows",
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
+                    "displayName": "rows"
                   }
                 ]
               }
@@ -284,7 +276,7 @@
               }
             ],
             "spec": {
-              "version": 3,
+              "version": 2,
               "widgetType": "table",
               "frame": {
                 "title": "Per-file conservation checks (latest 200)",
@@ -294,67 +286,35 @@
                 "columns": [
                   {
                     "fieldName": "source_hour",
-                    "displayName": "source_hour",
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
+                    "displayName": "source_hour"
                   },
                   {
                     "fieldName": "source_file",
-                    "displayName": "source_file",
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
+                    "displayName": "source_file"
                   },
                   {
                     "fieldName": "bronze_rows",
-                    "displayName": "bronze_rows",
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
+                    "displayName": "bronze_rows"
                   },
                   {
                     "fieldName": "silver_rows",
-                    "displayName": "silver_rows",
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
+                    "displayName": "silver_rows"
                   },
                   {
                     "fieldName": "parity_ok",
-                    "displayName": "parity_ok",
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
+                    "displayName": "parity_ok"
                   },
                   {
                     "fieldName": "quarantined",
-                    "displayName": "quarantined",
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
+                    "displayName": "quarantined"
                   },
                   {
                     "fieldName": "flagged",
-                    "displayName": "flagged",
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
+                    "displayName": "flagged"
                   },
                   {
                     "fieldName": "duplicate_event_ids",
-                    "displayName": "duplicate_event_ids",
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
+                    "displayName": "duplicate_event_ids"
                   }
                 ]
               }

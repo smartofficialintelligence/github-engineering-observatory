@@ -73,10 +73,21 @@ else:
 
 # DBTITLE 1,Silver + Gold over the affected window
 from github_observatory.gold.metrics import build_gold, create_gold_tables
-from github_observatory.silver.transforms import build_silver, create_silver_tables
+from github_observatory.silver.transforms import (
+    build_silver,
+    create_silver_tables,
+    refresh_window_where,
+    stranded_dates,
+)
 
 window_start = (latest_published - dt.timedelta(hours=MAX_CATCHUP_HOURS)).date()
-where = f"source_date >= DATE'{window_start}'"
+# Files that reached Bronze late (older source_date than the rolling
+# window) would otherwise never reach Silver and fail the parity check
+# below on every run; rebuild their dates too.
+stranded = stranded_dates(spark)
+if stranded:
+    print(f"rebuilding stranded dates: {[str(d) for d in stranded]}")
+where = refresh_window_where(window_start, stranded)
 
 create_silver_tables(spark)
 create_gold_tables(spark)
