@@ -439,7 +439,22 @@ WHEN NOT MATCHED THEN INSERT *
 
 
 def write_hour(spark: Any, result: HourResult, targets: Targets = Targets()) -> int:
-    """Upsert one hour's counts and sample. Returns sample rows inserted."""
+    """Upsert one hour's sample, then its counts. Returns sample rows inserted.
+
+    The hourly row is what ``loaded_hours`` treats as "this hour is done",
+    so it is written last: if a sample MERGE fails or the run stops
+    part-way, the hour has no hourly row and is retried next run (the
+    sample MERGE is keyed on event id, so the retry is safe).
+    """
+    inserted = 0
+    run_id = result.hourly_row["run_id"]
+    for chunk in bi._chunks(result.sample_rows, bi.MERGE_CHUNK_ROWS):
+        metrics = bi._stage_and_merge(
+            spark, chunk, _SAMPLE_COLUMNS, _SAMPLE_STAGE_DDL, run_id,
+            sample_merge_sql_template(targets.sample),
+        )
+        inserted += metrics.get("num_inserted_rows", 0)
+
     hourly_ddl = ", ".join(f"{n} {t}" for n, t in _HOURLY_COLUMNS)
     data = [tuple(result.hourly_row[n] for n, _ in _HOURLY_COLUMNS)]
     df = spark.createDataFrame(data, schema=hourly_ddl)
@@ -449,15 +464,6 @@ def write_hour(spark: Any, result: HourResult, targets: Targets = Targets()) -> 
         spark.sql(hourly_merge_sql(view, targets.hourly))
     finally:
         spark.catalog.dropTempView(view)
-
-    inserted = 0
-    run_id = result.hourly_row["run_id"]
-    for chunk in bi._chunks(result.sample_rows, bi.MERGE_CHUNK_ROWS):
-        metrics = bi._stage_and_merge(
-            spark, chunk, _SAMPLE_COLUMNS, _SAMPLE_STAGE_DDL, run_id,
-            sample_merge_sql_template(targets.sample),
-        )
-        inserted += metrics.get("num_inserted_rows", 0)
     return inserted
 
 

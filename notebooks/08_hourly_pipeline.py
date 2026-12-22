@@ -103,19 +103,19 @@ dbutils.widgets.dropdown("opendigger", "true", ["true", "false"], "Load OpenDigg
 OPENDIGGER_MAX_PER_RUN = 3
 
 if dbutils.widgets.get("opendigger") == "true":
-    from github_observatory.ingestion import opendigger as od
-
-    od_candidates = sorted(
-        h for h in candidates[:6] if h >= od.OPENDIGGER_START_HOUR
-    )
-    od.create_opendigger_tables(spark)
-    od_done = od.loaded_hours(spark, od_candidates)
-    od_todo = [h for h in reversed(od_candidates) if h not in od_done][:OPENDIGGER_MAX_PER_RUN]
     try:
+        from github_observatory.ingestion import opendigger as od
+
+        od_candidates = sorted(
+            h for h in candidates[:6] if h >= od.OPENDIGGER_START_HOUR
+        )
+        od.create_opendigger_tables(spark)
+        od_done = od.loaded_hours(spark, od_candidates)
+        od_todo = [h for h in reversed(od_candidates) if h not in od_done][:OPENDIGGER_MAX_PER_RUN]
         for s in od.ingest_hours(spark, od_todo, skip_loaded=False):
             print("opendigger", s)
         od.create_views(spark)
-    except Exception as exc:  # audited per hour inside ingest_hours
+    except Exception as exc:  # per-hour failures are also audited in ingest_hours
         print(f"opendigger step failed: {type(exc).__name__}: {exc}"[:500])
 else:
     print("opendigger disabled for this run")
