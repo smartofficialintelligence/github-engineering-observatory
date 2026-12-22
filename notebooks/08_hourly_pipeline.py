@@ -9,9 +9,10 @@
 # MAGIC 1. download the latest published GH Archive hour (published ~65 min
 # MAGIC    after the hour closes — target is now − 2h, walking back over any
 # MAGIC    hours missed since the last run, up to 24);
-# MAGIC 2. Bronze → Silver → Gold hourly over the affected dates;
-# MAGIC 3. behavior/sustainability/data-quality refresh;
-# MAGIC 4. forecast re-evaluation + MLflow logging.
+# MAGIC 2. OpenDigger counts + 1% sample for the latest hours (second source);
+# MAGIC 3. Bronze → Silver → Gold hourly over the affected dates;
+# MAGIC 4. behavior/sustainability/data-quality refresh;
+# MAGIC 5. forecast re-evaluation + MLflow logging.
 # MAGIC
 # MAGIC Every step MERGEs, so overlapping runs and re-runs are safe.
 
@@ -89,6 +90,35 @@ if new_paths:
         print(f"ingested {s.source_file}: +{s.rows_inserted:,} rows")
 else:
     print("volume already current — nothing to ingest")
+
+# COMMAND ----------
+
+# DBTITLE 1,OpenDigger: counts + 1% sample for recent hours
+# Second source, kept beside GH Archive (see ingestion/opendigger.py).
+# Streams each hour once; nothing is stored on the volume. At most
+# OPENDIGGER_MAX_PER_RUN hours per run keeps the extra compute near one
+# minute an hour. A missing or failed hour is audited (phase
+# 'opendigger') and retried next run; it never stops the GH Archive steps.
+dbutils.widgets.dropdown("opendigger", "true", ["true", "false"], "Load OpenDigger")
+OPENDIGGER_MAX_PER_RUN = 3
+
+if dbutils.widgets.get("opendigger") == "true":
+    from github_observatory.ingestion import opendigger as od
+
+    od_candidates = sorted(
+        h for h in candidates[:6] if h >= od.OPENDIGGER_START_HOUR
+    )
+    od.create_opendigger_tables(spark)
+    od_done = od.loaded_hours(spark, od_candidates)
+    od_todo = [h for h in reversed(od_candidates) if h not in od_done][:OPENDIGGER_MAX_PER_RUN]
+    try:
+        for s in od.ingest_hours(spark, od_todo, skip_loaded=False):
+            print("opendigger", s)
+        od.create_views(spark)
+    except Exception as exc:  # audited per hour inside ingest_hours
+        print(f"opendigger step failed: {type(exc).__name__}: {exc}"[:500])
+else:
+    print("opendigger disabled for this run")
 
 # COMMAND ----------
 

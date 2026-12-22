@@ -21,6 +21,10 @@ census history back to 2016.
   dashboards do.
 * **The archive itself has gaps.** Seven collection outages total 42 days;
   2021 alone has four, so naive annual totals for 2021 are short.
+* **From about September 2026, GH Archive's own files miss most events.**
+  December 2026 hours hold ~4k events and no pushes, against ~750k events an
+  hour in OpenDigger's mirror of the same format. The pipeline now keeps both
+  sources: see [`docs/opendigger_source.md`](docs/opendigger_source.md).
 
 Evidence and method: [`docs/schema_drift_timeline.md`](docs/schema_drift_timeline.md),
 [`docs/normalization_basis.md`](docs/normalization_basis.md),
@@ -32,10 +36,12 @@ Evidence and method: [`docs/schema_drift_timeline.md`](docs/schema_drift_timelin
 flowchart LR
     GHA[GH Archive<br/>hourly .json.gz] --> VOL[UC Volume<br/>raw_files]
     BQ[BigQuery<br/>githubarchive.*] --> HIST[Deep-history import<br/>2016 onward]
+    OD[OpenDigger mirror<br/>2026-09-06 onward] --> ODB[Bronze<br/>opendigger_hourly,<br/>opendigger_sample]
     VOL --> BRONZE[Bronze<br/>events_raw, quarantine,<br/>ingestion_audit]
     BRONZE --> SILVER[Silver<br/>typed events, issue and<br/>PR lifecycles]
     SILVER --> GOLD[Gold<br/>ecosystem_hourly, flow,<br/>contribution, engagement,<br/>retention, network]
     HIST --> GOLD
+    ODB --> GOLD
     GOLD --> FC[Forecasts<br/>MLflow-tracked]
     GOLD --> DASH[AI/BI dashboards]
     FC --> DASH
@@ -62,7 +68,7 @@ flowchart LR
 
 ```
 src/github_observatory/   ingestion, schema profiling, silver, gold, forecasting
-notebooks/                01-11: Databricks build, backfill, forecast and refresh notebooks
+notebooks/                01-13: Databricks build, backfill, forecast and refresh notebooks
 pipelines/                schema-drift scanner, outage finder, GCP lifecycle backfill
 scripts/                  Databricks runner (REST, stdlib only), BigQuery export
 dashboards/               AI/BI dashboard definitions
