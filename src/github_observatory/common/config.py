@@ -59,6 +59,22 @@ GOLD_FORECAST_PREDICTIONS_TABLE = f"{GOLD_SCHEMA}.forecast_predictions"
 # 2026-07-29-03.json.gz returns 404.
 GHARCHIVE_URL_TEMPLATE = "https://data.gharchive.org/{date}-{hour}.json.gz"
 
+# OpenDigger mirror of the GH Archive format (gharchive.org issue #323).
+# Same file naming (unpadded hour) and the same event JSON, collected by
+# polling all three pages of the public Events API. Starts 2026-09-06,
+# when GH Archive's own collection was already losing most events.
+# One hour is ~430-520 MB gzipped (~2.4 GB JSON, ~750k events), about
+# 100x a GH Archive hour in late 2026, so it is streamed, never stored.
+OPENDIGGER_URL_TEMPLATE = "https://gharchive.open-digger.cn/{date}-{hour}.json.gz"
+
+# Tables for the OpenDigger source. Full per-hour counts are computed
+# while streaming; a deterministic 1-in-N sample of events (by event id)
+# is kept with the Bronze events_raw columns plus `source`.
+OPENDIGGER_HOURLY_TABLE = f"{BRONZE_SCHEMA}.opendigger_hourly"
+OPENDIGGER_SAMPLE_TABLE = f"{BRONZE_SCHEMA}.opendigger_sample"
+EVENTS_BOTH_SOURCES_VIEW = f"{BRONZE_SCHEMA}.events_both_sources"
+GOLD_HOURLY_BY_SOURCE_VIEW = f"{GOLD_SCHEMA}.ecosystem_hourly_by_source"
+
 # GH Archive returns HTTP 403 to the default urllib User-Agent; a
 # browser-like UA is required.
 HTTP_USER_AGENT = "Mozilla/5.0"

@@ -39,6 +39,7 @@ import github_observatory.gold.sustainability as gold_sustainability  # noqa: E4
 import github_observatory.ingestion.bq_history as bq_history  # noqa: E402
 import github_observatory.ingestion.bq_lifecycle_history as bq_lifecycle_history  # noqa: E402
 import github_observatory.ingestion.bronze_ingest as bronze_ingest  # noqa: E402
+import github_observatory.ingestion.opendigger as opendigger  # noqa: E402
 import github_observatory.silver.transforms as transforms  # noqa: E402
 
 importlib.reload(bronze_ingest)
@@ -49,6 +50,7 @@ importlib.reload(gold_sustainability)
 importlib.reload(seasonal_naive)
 importlib.reload(bq_history)
 importlib.reload(bq_lifecycle_history)
+importlib.reload(opendigger)
 
 assert config.EVENTS_RAW_TABLE == "spark_catalog.bronze.events_raw"
 
